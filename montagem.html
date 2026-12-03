@@ -77,9 +77,10 @@
   <section class="card">
     <h2>1. Fotos</h2>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept="image/*" multiple hidden>
-      <b>Clique aqui</b> ou arraste as fotos para cá
+      <input type="file" id="file" accept="image/*,.pdf,application/pdf" multiple hidden>
+      <b>Clique aqui</b> ou arraste as fotos ou PDFs para cá
     </label>
+    <div class="small" id="lendo"></div>
     <div class="row">
       <label>Medida padrão das fotos
         <select id="padrao"></select>
@@ -145,19 +146,72 @@ var drop = el('drop');
 ['dragleave', 'drop'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('over'); }); });
 drop.addEventListener('drop', function (ev) { addFiles(ev.dataTransfer.files); });
 
-function addFiles(list) {
-  Array.prototype.forEach.call(list, function (f) {
-    if (!/^image\//.test(f.type)) return;
+var pdfJsP = null;
+function pdfJs() {
+  if (!pdfJsP) pdfJsP = import('./lib/pdf.min.mjs').then(function (m) {
+    m.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', location.href).href; return m;
+  });
+  return pdfJsP;
+}
+function ehPdf(f) { return /\.pdf$/i.test(f.name) || f.type === 'application/pdf'; }
+function lerImg(f) {
+  return new Promise(function (ok) {
     var img = new Image();
-    img.onload = function () {
-      var m = MEDIDAS[+el('padrao').value];
-      var w = m.w || 10, h = m.h || 14.6;
-      // Foto deitada vai num quadro deitado.
-      if (img.naturalWidth > img.naturalHeight && w < h) { var t = w; w = h; h = t; }
-      fotos.push({ id: ++seq, img: img, nome: f.name, w: w, h: h, qtd: 1, rot: 0, zoom: 1, cx: 0.5, cy: 0.5 });
-      renderFotos(); renderPages();
-    };
+    img.onload = function () { ok([{ img: img, nome: f.name }]); };
+    img.onerror = function () { ok([]); };
     img.src = URL.createObjectURL(f);
+  });
+}
+// PDF: cada página vira uma foto, desenhada a 300 dpi (até 4500 px no lado maior) sobre fundo branco.
+function lerPdf(f) {
+  var task;
+  return Promise.all([pdfJs(), f.arrayBuffer()]).then(function (r) {
+    task = r[0].getDocument({ data: new Uint8Array(r[1]) });
+    return task.promise;
+  }).then(function (doc) {
+    var out = [], p = 0;
+    function prox() {
+      if (p >= doc.numPages) { task.destroy(); return out; }
+      p++; var n = p;
+      el('lendo').textContent = 'Lendo ' + f.name + ': página ' + n + ' de ' + doc.numPages + '…';
+      return doc.getPage(n).then(function (page) {
+        var v1 = page.getViewport({ scale: 1 }), sc = Math.min(300 / 72, 4500 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: sc });
+        var c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function () {
+          page.cleanup();
+          return new Promise(function (ok, no) { c.toBlob(function (b) { b ? ok(b) : no(new Error('png')); }, 'image/png'); });
+        }).then(function (blob) {
+          return new Promise(function (ok, no) {
+            var img = new Image(); img.onload = function () { ok(img); }; img.onerror = no; img.src = URL.createObjectURL(blob);
+          });
+        }).then(function (img) { out.push({ img: img, nome: f.name + (doc.numPages > 1 ? ' · p.' + n : '') }); });
+      }).then(prox);
+    }
+    return prox();
+  }).catch(function (e) {
+    console.error(e);
+    throw new Error(e && e.name === 'PasswordException' ? f.name + ': PDF protegido com senha.' : (f.name + ': não consegui ler este PDF.'));
+  });
+}
+function addFiles(list) {
+  var fs = Array.prototype.filter.call(list, function (f) { return ehPdf(f) || /^image\//.test(f.type); }), erros = [];
+  fs.reduce(function (ac, f) {
+    return ac.then(function () {
+      return (ehPdf(f) ? lerPdf(f) : lerImg(f)).then(function (arr) {
+        arr.forEach(function (o) {
+          var img = o.img, m = MEDIDAS[+el('padrao').value];
+          var w = m.w || 10, h = m.h || 14.6;
+          // Foto deitada vai num quadro deitado.
+          if (img.naturalWidth > img.naturalHeight && w < h) { var t = w; w = h; h = t; }
+          fotos.push({ id: ++seq, img: img, nome: o.nome, w: w, h: h, qtd: 1, rot: 0, zoom: 1, cx: 0.5, cy: 0.5 });
+        });
+        renderFotos(); renderPages();
+      }, function (e) { erros.push(e.message); });
+    });
+  }, Promise.resolve()).then(function () {
+    el('lendo').textContent = '';
+    if (erros.length) alert(erros.join('\n'));
   });
 }
 
