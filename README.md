@@ -22,8 +22,8 @@ Tudo roda no navegador, as fotos não saem do computador.
 
 ## Montagem de livreto (`livreto.html`)
 
-Sobe as páginas do livro (JPEG ou PNG) na ordem: capa, miolo e contracapa. A página completa até múltiplo de 4 com páginas extras (em branco, ou com uma imagem avulsa em cada uma), sempre antes da contracapa.
+Sobe as páginas do livro (JPEG, PNG ou PDF) na ordem: capa, miolo e contracapa. A página completa até múltiplo de 4 com páginas extras (em branco, ou com uma imagem avulsa em cada uma), sempre antes da contracapa.
 Gera o PDF de impressão frente e verso (A4 deitado com páginas A5, A3 com páginas A4 ou medida própria), já na ordem certa para dobrar ao meio e encaixar, sem folha em branco sobrando.
 Também baixa um PDF na ordem de leitura para conferência. Dá para dividir ao meio imagens que trazem duas páginas lado a lado, mudar a ordem com as setas e escolher virar pela borda curta ou longa.
 JPEG entra no PDF sem recompressão (a arte não é alterada). Tudo roda no navegador, nada é enviado.
-
+PDF: cada página do arquivo vira uma página do livro e entra no PDF final como vetor (texto, fontes e cores CMYK originais, sem rasterizar). A leitura de PDF usa `pdf.js` e a montagem usa `pdf-lib`, ambos copiados na pasta `lib/` (carregam só quando precisa). PDF só abre pelo site publicado (não pelo arquivo aberto direto do disco).

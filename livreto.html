@@ -63,8 +63,8 @@
   <section class="card">
     <h2>1. Páginas do livro</h2>
     <label class="drop" id="drop">
-      <input type="file" id="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden>
-      <b>Clique aqui</b> ou arraste as páginas (JPEG ou PNG) na ordem: capa, miolo e contracapa
+      <input type="file" id="file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" multiple hidden>
+      <b>Clique aqui</b> ou arraste as páginas (JPEG, PNG ou PDF) na ordem: capa, miolo e contracapa
     </label>
     <label class="chk"><input type="checkbox" id="dividir"> Cada imagem tem duas páginas lado a lado (dividir ao meio)</label>
     <label class="chk"><input type="checkbox" id="contra" checked> A última página é a contracapa (as páginas extras entram antes dela)</label>
@@ -72,7 +72,8 @@
       <button class="btn" id="btnNome">Ordenar por nome</button>
       <button class="btn del" id="btnLimpar">Limpar tudo</button>
     </div>
-    <p class="small">Use as setas para mudar a ordem. O número de páginas é completado até um múltiplo de 4 para não sobrar folha com lado em branco. As páginas extras ficam em branco, ou você sobe uma imagem avulsa em cada uma. A arte não é alterada: os JPEG entram no PDF do jeito que estão.</p>
+    <p class="small">Use as setas para mudar a ordem. O número de páginas é completado até um múltiplo de 4 para não sobrar folha com lado em branco. As páginas extras ficam em branco, ou você sobe uma imagem avulsa em cada uma. A arte não é alterada: JPEG e PDF entram no PDF final do jeito que estão (o PDF continua vetorial, com as cores originais). PDF com várias páginas vira uma página do livro para cada página do arquivo.</p>
+    <div class="small" id="lendo"></div>
     <div class="lista" id="lista"></div>
   </section>
 
@@ -117,7 +118,7 @@
     <div class="folhas" id="folhas"></div>
   </section>
 </main>
-<input type="file" id="fileExtra" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+<input type="file" id="fileExtra" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" hidden>
 
 <script>
 var SHEETS = { a4: [29.7, 21], a3: [42, 29.7] };
@@ -131,11 +132,26 @@ function nat(a, b) { return a.localeCompare(b, 'pt-BR', { numeric: true, sensiti
 // ---------- Arquivos ----------
 function tipoDe(f) {
   var ext = (f.name.split('.').pop() || '').toLowerCase();
+  if (ext === 'pdf' || f.type === 'application/pdf') return 'pdf';
   if (ext === 'png' || f.type === 'image/png') return 'png';
   if (ext === 'jpg' || ext === 'jpeg' || f.type === 'image/jpeg') return 'jpeg';
   return null;
 }
-function carregar(f) {
+function carregarScript(url) {
+  return new Promise(function (ok, no) {
+    var s = document.createElement('script'); s.src = url; s.onload = ok;
+    s.onerror = function () { no(new Error('Não consegui carregar ' + url)); }; document.head.appendChild(s);
+  });
+}
+var pdfLibP = null, pdfJsP = null;
+function pdfLib() { if (!pdfLibP) pdfLibP = carregarScript('./lib/pdf-lib.min.js').then(function () { return window.PDFLib; }); return pdfLibP; }
+function pdfJs() {
+  if (!pdfJsP) pdfJsP = import('./lib/pdf.min.mjs').then(function (m) {
+    m.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', location.href).href; return m;
+  });
+  return pdfJsP;
+}
+function carregarImg(f) {
   return new Promise(function (ok, no) {
     var img = new Image(), url = URL.createObjectURL(f);
     img.onload = function () { ok({ id: ++seq, file: f, kind: tipoDe(f), img: img, w: img.naturalWidth, h: img.naturalHeight, nome: f.name }); };
@@ -143,10 +159,46 @@ function carregar(f) {
     img.src = url;
   });
 }
+// PDF: cada página vira uma "página do livro". Aqui só se desenha a miniatura; o PDF final usa o vetor original.
+function carregarPdf(f) {
+  var task;
+  return Promise.all([pdfJs(), f.arrayBuffer()]).then(function (r) {
+    task = r[0].getDocument({ data: new Uint8Array(r[1].slice(0)) });
+    return task.promise;
+  }).then(function (doc) {
+    var docId = ++seq, out = [], p = 0;
+    function prox() {
+      if (p >= doc.numPages) { task.destroy(); return out; }
+      p++; var n = p;
+      el('lendo').textContent = 'Lendo ' + f.name + ': página ' + n + ' de ' + doc.numPages + '…';
+      return doc.getPage(n).then(function (page) {
+        var v1 = page.getViewport({ scale: 1 }), sc = 640 / Math.max(v1.width, v1.height), vp = page.getViewport({ scale: sc });
+        var c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function () {
+          page.cleanup();
+          out.push({ id: ++seq, file: f, kind: 'pdf', docId: docId, pagina: n - 1, img: c, w: c.width, h: c.height, nome: f.name + (doc.numPages > 1 ? ' · p.' + n : '') });
+        });
+      }).then(prox);
+    }
+    return prox();
+  }).catch(function (e) {
+    el('lendo').textContent = ''; console.error(e);
+    throw new Error(e && e.name === 'PasswordException' ? f.name + ': PDF protegido com senha.' : (f.name + ': não consegui ler este PDF.'));
+  });
+}
+function carregar(f) { return tipoDe(f) === 'pdf' ? carregarPdf(f) : carregarImg(f).then(function (s) { return [s]; }); }
 function lerArquivos(list) {
-  var fs = Array.prototype.filter.call(list, tipoDe).sort(function (a, b) { return nat(a.name, b.name); });
-  return Promise.all(fs.map(function (f) { return carregar(f).catch(function () { return null; }); }))
-    .then(function (r) { return r.filter(Boolean); });
+  var fs = Array.prototype.filter.call(list, tipoDe).sort(function (a, b) { return nat(a.name, b.name); }), erros = [];
+  return fs.reduce(function (ac, f) {
+    return ac.then(function (res) {
+      return carregar(f).then(function (ss) { return res.concat(ss); }, function (e) { erros.push(e.message); return res; });
+    });
+  }, Promise.resolve([])).then(function (res) {
+    el('lendo').textContent = '';
+    if (erros.length) alert(erros.join('\n'));
+    return res;
+  });
 }
 function addFiles(list) {
   var dividir = el('dividir').checked;
@@ -286,7 +338,7 @@ function render() {
   }
 }
 
-// ---------- PDF (gerado aqui mesmo, sem internet) ----------
+// ---------- PDF final (pdf-lib): JPEG e páginas de PDF entram sem recompressão e sem rasterizar ----------
 function infoJpeg(b) {
   if (b[0] !== 0xff || b[1] !== 0xd8) return null;
   var i = 2, orient = 1, r = null;
@@ -309,78 +361,74 @@ function infoJpeg(b) {
   }
   return r;
 }
-function deflar(bytes) {
-  return new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer().then(function (a) { return new Uint8Array(a); });
+function canvasBytes(c, tipo, q) {
+  return new Promise(function (ok, no) {
+    c.toBlob(function (b) { if (!b) return no(new Error('Falha ao converter imagem.')); b.arrayBuffer().then(function (a) { ok(new Uint8Array(a)); }); }, tipo, q);
+  });
 }
-function viaCanvas(src) {
-  var sc = Math.min(1, 6000 / Math.max(src.w, src.h)), w = Math.round(src.w * sc), h = Math.round(src.h * sc);
-  var c = document.createElement('canvas'); c.width = w; c.height = h;
-  var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(src.img, 0, 0, w, h);
-  if (window.CompressionStream) {
-    var d = ctx.getImageData(0, 0, w, h).data, rgb = new Uint8Array(w * h * 3);
-    for (var i = 0, j = 0; i < d.length; i += 4) { rgb[j++] = d[i]; rgb[j++] = d[i + 1]; rgb[j++] = d[i + 2]; }
-    return deflar(rgb).then(function (z) { return { w: w, h: h, cs: '/DeviceRGB', filter: '/FlateDecode', bytes: z }; });
-  }
-  var bin = atob(c.toDataURL('image/jpeg', 0.95).split(',')[1]), by = new Uint8Array(bin.length);
-  for (var k = 0; k < bin.length; k++) by[k] = bin.charCodeAt(k);
-  return Promise.resolve({ w: w, h: h, cs: '/DeviceRGB', filter: '/DCTDecode', bytes: by });
-}
-// JPEG comum entra no PDF sem recompressão; PNG e casos raros passam pelo canvas (sem perda no PNG).
-function preparar(src) {
-  if (src.prep) return Promise.resolve(src.prep);
-  return src.file.arrayBuffer().then(function (ab) {
-    var b = new Uint8Array(ab), j = src.kind === 'jpeg' ? infoJpeg(b) : null;
-    if (j && (j.comp === 1 || j.comp === 3) && j.orient <= 1) return { w: j.w, h: j.h, cs: j.comp === 1 ? '/DeviceGray' : '/DeviceRGB', filter: '/DCTDecode', bytes: b };
-    return viaCanvas(src);
-  }).then(function (p) { src.prep = p; return p; });
+// Plano B (PDF com página girada, JPEG com orientação EXIF): desenha a 300 dpi e embute como imagem.
+function rasterPdf(src) {
+  var task;
+  return Promise.all([pdfJs(), src.file.arrayBuffer()]).then(function (r) {
+    task = r[0].getDocument({ data: new Uint8Array(r[1]) });
+    return task.promise;
+  }).then(function (doc) {
+    return doc.getPage(src.pagina + 1).then(function (page) {
+      var v1 = page.getViewport({ scale: 1 }), sc = Math.min(300 / 72, 7000 / Math.max(v1.width, v1.height)), vp = page.getViewport({ scale: sc });
+      var c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+      var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      return page.render({ canvasContext: ctx, viewport: vp }).promise.then(function () { task.destroy(); return canvasBytes(c, 'image/png'); });
+    });
+  });
 }
 
 // paginas: [{ W, H (cm), rot, cells: [{ item, x, y, w, h (cm) }] }]
-function montarPdf(paginas, modo) {
-  var usados = [], idx = {};
-  paginas.forEach(function (p) { p.cells.forEach(function (c) { if (c.item && idx[c.item.src.id] == null) { idx[c.item.src.id] = usados.length; usados.push(c.item.src); } }); });
-  return Promise.all(usados.map(preparar)).then(function (pr) {
-    var enc = new TextEncoder(), parts = [], offs = [], len = 0, PT = 72 / 2.54;
-    function add(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
-    function obj(n, body) { offs[n] = len; add(n + ' 0 obj\n'); body(); add('\nendobj\n'); }
-    function f(v) { return (Math.round(v * 1000) / 1000).toString(); }
-    var ni = usados.length, np = paginas.length, total = 3 + ni + 2 * np, kids = [];
-    for (var i = 0; i < np; i++) kids.push((3 + ni + 2 * i) + ' 0 R');
-    add('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
-    obj(1, function () { add('<< /Type /Catalog /Pages 2 0 R >>'); });
-    obj(2, function () { add('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + np + ' >>'); });
-    pr.forEach(function (p, k) {
-      obj(3 + k, function () {
-        add('<< /Type /XObject /Subtype /Image /Width ' + p.w + ' /Height ' + p.h + ' /ColorSpace ' + p.cs + ' /BitsPerComponent 8 /Filter ' + p.filter + ' /Length ' + p.bytes.length + ' >>\nstream\n');
-        add(p.bytes); add('\nendstream');
-      });
-    });
-    paginas.forEach(function (pg, i) {
-      var Wp = pg.W * PT, Hp = pg.H * PT, out = 'q\n', usadosPg = {};
-      if (pg.rot) out += '-1 0 0 -1 ' + f(Wp) + ' ' + f(Hp) + ' cm\n';
-      pg.cells.forEach(function (c) {
-        if (!c.item) return;
-        var it = c.item, k = idx[it.src.id], p = pr[k], cx = c.x * PT, cy = c.y * PT, cw = c.w * PT, ch = c.h * PT;
-        var sw = (it.fx1 - it.fx0) * p.w, sh = p.h;
-        var s = modo === 'preencher' ? Math.max(cw / sw, ch / sh) : Math.min(cw / sw, ch / sh);
-        var dw = p.w * s, dh = p.h * s, rw = sw * s, rh = sh * s;
-        var rx = cx + (cw - rw) / 2, ry = cy + (ch - rh) / 2;
-        var x1 = Math.max(cx, rx), x2 = Math.min(cx + cw, rx + rw), y1 = Math.max(cy, ry), y2 = Math.min(cy + ch, ry + rh);
-        usadosPg[k] = 1;
-        out += 'q ' + f(x1) + ' ' + f(y1) + ' ' + f(x2 - x1) + ' ' + f(y2 - y1) + ' re W n ' + f(dw) + ' 0 0 ' + f(dh) + ' ' + f(rx - it.fx0 * dw) + ' ' + f(ry) + ' cm /I' + k + ' Do Q\n';
-      });
-      out += 'Q';
-      var xo = Object.keys(usadosPg).map(function (k) { return '/I' + k + ' ' + (3 + (+k)) + ' 0 R'; }).join(' ');
-      var pgN = 3 + ni + 2 * i;
-      obj(pgN, function () { add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + f(Wp) + ' ' + f(Hp) + '] /Resources << /XObject << ' + xo + ' >> >> /Contents ' + (pgN + 1) + ' 0 R >>'); });
-      obj(pgN + 1, function () { add('<< /Length ' + out.length + ' >>\nstream\n' + out + '\nendstream'); });
-    });
-    var xref = len;
-    add('xref\n0 ' + total + '\n0000000000 65535 f \n');
-    for (var j = 1; j < total; j++) add(String(offs[j]).padStart(10, '0') + ' 00000 n \n');
-    add('trailer\n<< /Size ' + total + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
-    return new Blob(parts, { type: 'application/pdf' });
-  });
+async function montarPdf(paginas, modo) {
+  var L = await pdfLib(), PT = 72 / 2.54;
+  var out = await L.PDFDocument.create(), cache = {}, docs = {};
+  out.setProducer('Megaprint · Montagem de livreto'); out.setCreator('Megaprint');
+  async function embutir(src) {
+    if (cache[src.id]) return cache[src.id];
+    var r = null;
+    if (src.kind === 'pdf') {
+      if (!docs[src.docId]) docs[src.docId] = L.PDFDocument.load(new Uint8Array(await src.file.arrayBuffer()));
+      var pg = (await docs[src.docId]).getPage(src.pagina);
+      if (pg.getRotation().angle % 360 !== 0) {
+        var im0 = await out.embedPng(await rasterPdf(src)); r = { img: true, obj: im0, w: im0.width, h: im0.height };
+      } else {
+        var cb = pg.getCropBox();
+        try { var e = await out.embedPage(pg, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }); r = { obj: e, w: e.width, h: e.height }; }
+        catch (err) { r = { vazia: true }; } // página sem conteúdo
+      }
+    } else {
+      var b = new Uint8Array(await src.file.arrayBuffer()), im;
+      if (src.kind === 'png') im = await out.embedPng(b);
+      else { var j = infoJpeg(b); im = (j && j.orient <= 1) ? await out.embedJpg(b) : await out.embedJpg(await canvasBytes(el2canvas(src), 'image/jpeg', 0.95)); }
+      r = { img: true, obj: im, w: im.width, h: im.height };
+    }
+    return (cache[src.id] = r);
+  }
+  function el2canvas(src) { var c = document.createElement('canvas'); c.width = src.w; c.height = src.h; c.getContext('2d').drawImage(src.img, 0, 0); return c; }
+  for (var i = 0; i < paginas.length; i++) {
+    var pgn = paginas[i], Wp = pgn.W * PT, Hp = pgn.H * PT, page = out.addPage([Wp, Hp]);
+    if (pgn.rot) page.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(-1, 0, 0, -1, Wp, Hp));
+    for (var k = 0; k < pgn.cells.length; k++) {
+      var c = pgn.cells[k]; if (!c.item) continue;
+      var it = c.item, p = await embutir(it.src); if (p.vazia) continue;
+      var cx = c.x * PT, cy = c.y * PT, cw = c.w * PT, ch = c.h * PT;
+      var sw = (it.fx1 - it.fx0) * p.w, sh = p.h;
+      var s = modo === 'preencher' ? Math.max(cw / sw, ch / sh) : Math.min(cw / sw, ch / sh);
+      var dw = p.w * s, dh = p.h * s, rw = sw * s, rh = sh * s, rx = cx + (cw - rw) / 2, ry = cy + (ch - rh) / 2;
+      var x1 = Math.max(cx, rx), x2 = Math.min(cx + cw, rx + rw), y1 = Math.max(cy, ry), y2 = Math.min(cy + ch, ry + rh);
+      page.pushOperators(L.pushGraphicsState(), L.rectangle(x1, y1, x2 - x1, y2 - y1), L.clip(), L.endPath());
+      var pos = { x: rx - it.fx0 * dw, y: ry, width: dw, height: dh };
+      if (p.img) page.drawImage(p.obj, pos); else page.drawPage(p.obj, pos);
+      page.pushOperators(L.popGraphicsState());
+    }
+    if (pgn.rot) page.pushOperators(L.popGraphicsState());
+  }
+  var bytes = await out.save();
+  return new Blob([bytes], { type: 'application/pdf' });
 }
 function baixar(blob, nome) {
   var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
