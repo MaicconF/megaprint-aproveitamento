@@ -55,6 +55,15 @@
   .mitem .dpi input { width: 90px; }
   .mitem .aviso { color: #b45309; font-size: 13px; margin: 8px 0 0; }
   .mitem .erro { color: var(--brand); font-size: 14px; }
+  .posicao { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin: 12px 0; }
+  .posicao h3 { margin: 0 0 8px; font-size: 14px; }
+  .pos-grid { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
+  .pv { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .pv input { writing-mode: vertical-lr; width: 28px; height: 150px; padding: 0; border: 0; accent-color: var(--brand); cursor: pointer; }
+  .pr { flex: 1; min-width: 240px; display: grid; gap: 8px; align-content: start; }
+  .ph { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+  .ph input { padding: 0; border: 0; accent-color: var(--brand); cursor: pointer; }
+  .posInfo { font-size: 13px; color: var(--text); }
   #printArea { display: none; }
   @media print {
     @page { size: A4 portrait; margin: 0; }
@@ -100,6 +109,22 @@
       <button class="btn primary" id="btnPrint">Imprimir</button>
     </div>
     <p class="small">Na hora de imprimir, deixe a escala em <b>100% / Tamanho real</b> e o papel em A4.</p>
+    <div class="posicao">
+      <h3>Posição das fotos na folha</h3>
+      <div class="pv-wrap pos-grid">
+        <div class="pv"><span>Topo</span><input type="range" id="posY" min="0" max="100" step="0.5" value="50" aria-label="Posição vertical"><span>Baixo</span></div>
+        <div class="pr">
+          <div class="ph"><span>Esquerda</span><input type="range" id="posX" min="0" max="100" step="0.5" value="50" aria-label="Posição horizontal"><span>Direita</span></div>
+          <div class="small">Vertical: <b id="posYv">Centro</b> · Horizontal: <b id="posXv">Centro</b>. Os limites são as margens da impressora. Também dá para arrastar as fotos direto na folha abaixo.</div>
+          <div class="btns">
+            <button class="btn" id="btnTopo">Encostar no topo</button>
+            <button class="btn" id="btnBaixo">Encostar embaixo</button>
+            <button class="btn" id="btnCentro">Centralizar</button>
+          </div>
+          <div class="posInfo" id="posInfo"></div>
+        </div>
+      </div>
+    </div>
     <div class="pages" id="pages"></div>
   </section>
 
@@ -287,6 +312,7 @@ function renderFotos() {
 
 // ---------- Montagem nas folhas ----------
 // Prateleiras: enche linha por linha, abre folha nova quando não cabe mais.
+var posX = 50, posY = 50; // % do espaço livre dentro das margens
 function montar() {
   var m = Math.max(0, num(el('margem').value) || 0), g = Math.max(0, num(el('espaco').value) || 0);
   var UW = A4W - 2 * m, UH = A4H - 2 * m;
@@ -308,12 +334,14 @@ function montar() {
     page.push({ it: it, x: x, y: y });
     x += it.w + g; linhaH = Math.max(linhaH, it.h);
   });
-  // Centraliza o bloco de fotos na folha.
+  // Posiciona o bloco de fotos na folha: 0% encosta numa margem, 100% na outra, 50% centraliza.
   pages.forEach(function (p) {
     var bw = 0, bh = 0;
     p.forEach(function (c) { bw = Math.max(bw, c.x + c.it.w); bh = Math.max(bh, c.y + c.it.h); });
-    var ox = m + (UW - bw) / 2, oy = m + (UH - bh) / 2;
+    var fw = Math.max(0, UW - bw), fh = Math.max(0, UH - bh);
+    var ox = m + fw * posX / 100, oy = m + fh * posY / 100;
     p.forEach(function (c) { c.x += ox; c.y += oy; });
+    p.bloco = { bw: bw, bh: bh, fw: fw, fh: fh, ox: ox, oy: oy, m: m };
   });
   return { pages: pages, total: itens.length, naoCabe: naoCabe };
 }
@@ -342,18 +370,58 @@ function desenharFolha(p, pxcm, guias) {
 
 var timer = null;
 function schedulePages() { clearTimeout(timer); timer = setTimeout(renderPages, 150); }
-function renderPages() {
-  var r = montar(), box = el('pages'); box.innerHTML = '';
-  r.pages.forEach(function (p) {
-    var d = document.createElement('div'); d.className = 'page';
-    d.style.width = '210px'; d.style.height = '297px';
-    d.appendChild(desenharFolha(p, 20, true));
-    box.appendChild(d);
+function lim(v) { return Math.max(0, Math.min(100, v)); }
+var quadro = 0;
+function agenda() { if (quadro) return; quadro = requestAnimationFrame(function () { quadro = 0; renderPages(); }); }
+// Arrastar as fotos na prévia da folha (limitado pelas margens).
+function ligarArraste(d, i) {
+  var drag = null, k = 210 / A4W; // px na tela por cm
+  d.style.cursor = 'grab'; d.style.touchAction = 'none';
+  d.addEventListener('pointerdown', function (e) {
+    var pg = montar().pages[i]; if (!pg) return;
+    drag = { x: e.clientX, y: e.clientY, px: posX, py: posY, fw: pg.bloco.fw, fh: pg.bloco.fh };
+    d.setPointerCapture(e.pointerId); d.style.cursor = 'grabbing';
   });
+  d.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (drag.fw > 0.01) posX = lim(drag.px + (e.clientX - drag.x) / k / drag.fw * 100);
+    if (drag.fh > 0.01) posY = lim(drag.py + (e.clientY - drag.y) / k / drag.fh * 100);
+    agenda();
+  });
+  function fim() { drag = null; d.style.cursor = 'grab'; }
+  d.addEventListener('pointerup', fim); d.addEventListener('pointercancel', fim);
+}
+function rotuloPos(v, a, c) { return v <= 0 ? a : v >= 100 ? c : Math.abs(v - 50) < 0.5 ? 'Centro' : Math.round(v) + '%'; }
+function renderPages() {
+  var r = montar(), box = el('pages');
+  if (box.children.length !== r.pages.length) {
+    box.innerHTML = '';
+    r.pages.forEach(function (p, i) {
+      var d = document.createElement('div'); d.className = 'page';
+      d.style.width = '210px'; d.style.height = '297px';
+      ligarArraste(d, i); box.appendChild(d);
+    });
+  }
+  r.pages.forEach(function (p, i) { var d = box.children[i]; d.innerHTML = ''; d.appendChild(desenharFolha(p, 20, true)); });
   var txt = fotos.length ? r.total + ' foto(s) em ' + r.pages.length + ' folha(s) A4.' : 'Nenhuma foto ainda.';
   if (r.naoCabe.length) txt += ' Não cabe na A4: ' + r.naoCabe.map(function (f) { return f.nome; }).join(', ') + '.';
   el('resumo').textContent = txt;
+  // Controles de posição e espaço livre
+  el('posY').value = posY; el('posX').value = posX;
+  el('posYv').textContent = rotuloPos(posY, 'Topo', 'Baixo'); el('posXv').textContent = rotuloPos(posX, 'Esquerda', 'Direita');
+  var melhor = -1, mb = null;
+  r.pages.forEach(function (p, i) { if (!mb || p.bloco.fh > mb.fh) { mb = p.bloco; melhor = i; } });
+  if (mb) {
+    var cima = mb.oy - mb.m, baixo = mb.fh - cima, esq = mb.ox - mb.m, dir = mb.fw - esq;
+    el('posInfo').textContent = (r.pages.length > 1 ? 'Folha ' + (melhor + 1) + ' (a com mais espaço livre, já descontadas as margens): ' : 'Espaço livre (já descontadas as margens): ') +
+      'em cima ' + fmt(cima) + ' cm · embaixo ' + fmt(baixo) + ' cm · esquerda ' + fmt(esq) + ' cm · direita ' + fmt(dir) + ' cm.';
+  } else el('posInfo').textContent = '';
 }
+el('posY').oninput = function () { posY = lim(+this.value); agenda(); };
+el('posX').oninput = function () { posX = lim(+this.value); agenda(); };
+el('btnTopo').onclick = function () { posY = 0; renderPages(); };
+el('btnBaixo').onclick = function () { posY = 100; renderPages(); };
+el('btnCentro').onclick = function () { posX = 50; posY = 50; renderPages(); };
 el('margem').onchange = el('espaco').onchange = renderPages;
 
 // ---------- PDF (gerado aqui mesmo, sem internet) ----------

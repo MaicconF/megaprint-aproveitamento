@@ -27,3 +27,5 @@ Gera o PDF de impressão frente e verso (A4 deitado com páginas A5, A3 com pág
 Também baixa um PDF na ordem de leitura para conferência. Dá para dividir ao meio imagens que trazem duas páginas lado a lado, mudar a ordem com as setas e escolher virar pela borda curta ou longa.
 JPEG entra no PDF sem recompressão (a arte não é alterada). Tudo roda no navegador, nada é enviado.
 PDF: cada página do arquivo vira uma página do livro e entra no PDF final como vetor (texto, fontes e cores CMYK originais, sem rasterizar). A leitura de PDF usa `pdf.js` e a montagem usa `pdf-lib`, ambos copiados na pasta `lib/` (carregam só quando precisa). PDF só abre pelo site publicado (não pelo arquivo aberto direto do disco).
+
+Posição das fotos na folha (`montagem.html`): controles tipo "volume" (vertical e horizontal) e arrastar na prévia, sempre limitados pela margem da impressora. O padrão continua centralizado. Mostra o espaço livre em cada lado para reaproveitar a sobra.
