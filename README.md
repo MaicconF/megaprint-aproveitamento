@@ -29,3 +29,12 @@ JPEG entra no PDF sem recompressão (a arte não é alterada). Tudo roda no nave
 PDF: cada página do arquivo vira uma página do livro e entra no PDF final como vetor (texto, fontes e cores CMYK originais, sem rasterizar). A leitura de PDF usa `pdf.js` e a montagem usa `pdf-lib`, ambos copiados na pasta `lib/` (carregam só quando precisa). PDF só abre pelo site publicado (não pelo arquivo aberto direto do disco).
 
 Posição das fotos na folha (`montagem.html`): controles tipo "volume" (vertical e horizontal) e arrastar na prévia, sempre limitados pela margem da impressora. O padrão continua centralizado. Mostra o espaço livre em cada lado para reaproveitar a sobra.
+
+## Ampliar PDF para leitura (`ampliar.html`)
+
+Aumenta um PDF para quem tem dificuldade de enxergar, sem cortar nada. Dois modos:
+
+- **Letra maior, texto reorganizado**: extrai o texto, deixa editável e refaz o documento com a letra no tamanho escolhido; o que passar continua nas páginas seguintes. Perde imagens, tabelas e colunas.
+- **Ampliar a página inteira**: amplia o layout original (%), cortando em fatias nas linhas em branco. Limitado pela largura do conteúdo (aviso na tela); use A3 para ampliar mais.
+
+PDF escaneado (sem texto) usa só o modo página. Funciona apenas pelo site publicado (não abrindo o arquivo direto).

@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ampliar PDF para leitura</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #6b7280;
+    --line: #e2e5ea; --brand: #e4002b; --brand-2: #b80023;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+  header { background: var(--brand); color: #fff; padding: 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; opacity: .9; font-size: 14px; }
+  header a { color: #fff; font-size: 14px; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 24px; text-align: center; cursor: pointer; color: var(--muted); }
+  .drop.over { border-color: var(--brand); background: #fff2f4; }
+  .drop b { color: var(--brand); }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; align-items: end; margin-top: 12px; }
+  label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  label.chk { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); cursor: pointer; }
+  label.chk input { width: auto; }
+  input, select, textarea { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; width: 100%; background: #fff; }
+  textarea { min-height: 180px; resize: vertical; line-height: 1.4; }
+  .small { font-size: 13px; color: var(--muted); }
+  .btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); font-weight: 700; font-size: 16px; padding: 12px 18px; }
+  .btn.primary:hover:not(:disabled) { background: var(--brand-2); }
+  .acoes { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .op { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; font-size: 15px; color: var(--text); margin-bottom: 10px; }
+  .op input { width: auto; margin-top: 4px; }
+  .op.on { border-color: var(--brand); background: #fff7f8; }
+  .op small { grid-column: 2; color: var(--muted); font-size: 13px; }
+  .info { font-size: 14px; margin-top: 10px; }
+  .aviso { color: #b45309; font-size: 13px; margin: 8px 0 0; white-space: pre-line; }
+  .erro { color: var(--brand); font-size: 14px; margin-top: 8px; }
+  .pages { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+  .pg { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+  .pg canvas { display: block; }
+  .pgn { font-size: 12px; text-align: center; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Ampliar PDF para leitura</h1>
+    <p>Letra maior para quem tem dificuldade de enxergar. Nada do conteúdo é cortado: o que sobra vai para a página seguinte.</p>
+  </div>
+  <span><a href="./">← Calculadora de aproveitamento</a> &nbsp;·&nbsp; <a href="montagem.html">Montagem de fotos na A4</a> &nbsp;·&nbsp; <a href="livreto.html">Montagem de livreto</a></span>
+</header>
+<main>
+  <section class="card">
+    <h2>1. PDF</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".pdf,application/pdf" hidden>
+      <b>Clique aqui</b> ou arraste o PDF para cá
+    </label>
+    <div class="small" id="lendo"></div>
+    <div class="info" id="infoArq"></div>
+    <div class="aviso" id="avisoArq"></div>
+    <div class="erro" id="erroArq"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Como ampliar</h2>
+
+    <label class="op on" id="opTexto">
+      <input type="radio" name="modo" value="texto" checked>
+      <span><b>Letra maior, texto reorganizado</b> (recomendado para cartas, receitas, contratos, listas)</span>
+      <small>O texto é extraído e refeito com a letra no tamanho escolhido. As linhas se ajustam à folha e o texto continua nas páginas seguintes. Fica simples: imagens, tabelas, colunas e negrito do original não são mantidos.</small>
+    </label>
+    <label class="op" id="opPagina">
+      <input type="radio" name="modo" value="pagina">
+      <span><b>Ampliar a página inteira</b> (mantém o visual original)</span>
+      <small>Amplia a página como ela é e divide nas páginas seguintes, sempre no espaço entre linhas. A largura é o limite: se o conteúdo já ocupa a folha inteira, a ampliação máxima é pequena. Nesse caso use papel A3 ou o modo de texto.</small>
+    </label>
+
+    <div id="optTexto">
+      <div class="row">
+        <label>Tamanho da letra (pt)<input id="tam" type="number" min="8" max="96" step="1" value="18"></label>
+        <label>Fonte
+          <select id="fonte"><option value="sans">Sem serifa (Arial/Helvetica)</option><option value="serif">Com serifa (Times)</option></select>
+        </label>
+        <label>Espaço entre linhas
+          <select id="lh"><option value="1.2">Normal</option><option value="1.4" selected>Folgado</option><option value="1.7">Bem folgado</option></select>
+        </label>
+        <label>Papel
+          <select id="papelT"><option value="a4">A4 em pé</option><option value="a3">A3 em pé</option><option value="orig">Mesmo tamanho do original</option></select>
+        </label>
+        <label>Margem (cm)<input id="margT" type="number" min="0.5" step="0.1" value="2"></label>
+      </div>
+      <div class="btns" id="rapidoT"><span class="small" style="align-self:center">Tamanhos:</span>
+        <button class="btn" data-v="14">14</button><button class="btn" data-v="16">16</button><button class="btn" data-v="18">18</button><button class="btn" data-v="20">20</button><button class="btn" data-v="24">24</button><button class="btn" data-v="28">28</button><button class="btn" data-v="36">36</button>
+      </div>
+      <p style="margin:10px 0 0"><label class="chk"><input type="checkbox" id="negrito"> Texto em negrito (mais fácil de ler)</label></p>
+      <p style="margin:6px 0 0"><label class="chk"><input type="checkbox" id="numerar" checked> Numerar as páginas (1 / 5)</label></p>
+      <label style="margin-top:12px">Texto encontrado no PDF (você pode corrigir antes de gerar). Uma linha em branco separa os parágrafos.
+        <textarea id="texto" spellcheck="false"></textarea>
+      </label>
+      <p class="small">Referência: texto de livro costuma ter 11 a 12 pt.</p>
+    </div>
+
+    <div id="optPagina" style="display:none">
+      <div class="row">
+        <label>Ampliação (%)<input id="fator" type="number" min="100" max="600" step="5" value="150"></label>
+        <label>Papel
+          <select id="papelP"><option value="a4">A4 em pé</option><option value="a3">A3 em pé</option><option value="orig">Mesmo tamanho do original</option></select>
+        </label>
+        <label>Margem (cm)<input id="margP" type="number" min="0.5" step="0.1" value="1"></label>
+      </div>
+      <div class="btns" id="rapidoP"><span class="small" style="align-self:center">Ampliação:</span>
+        <button class="btn" data-v="125">125%</button><button class="btn" data-v="150">150%</button><button class="btn" data-v="175">175%</button><button class="btn" data-v="200">200%</button><button class="btn" data-v="300">300%</button>
+      </div>
+      <p style="margin:10px 0 0"><label class="chk"><input type="checkbox" id="cortarMarg" checked> Aproveitar a folha: tirar as margens brancas do original antes de ampliar</label></p>
+    </div>
+
+    <div class="acoes">
+      <button class="btn primary" id="btnGerar" disabled>Gerar prévia</button>
+      <button class="btn primary" id="btnBaixar" disabled>Baixar PDF</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3. Prévia</h2>
+    <div class="info" id="resumo">Suba um PDF e clique em "Gerar prévia".</div>
+    <div class="aviso" id="aviso"></div>
+    <div class="erro" id="erro"></div>
+    <div class="pages" id="prev"></div>
+  </section>
+</main>
+
+<script>
+function el(id) { return document.getElementById(id); }
+function num(v) { return parseFloat(String(v).replace(',', '.')); }
+function fmt(n) { return (Math.round(n * 10) / 10).toLocaleString('pt-BR'); }
+var PT = 72 / 2.54;
+var PAPEL = { a4: [595.28, 841.89], a3: [841.89, 1190.55] };
+var arq = null, ultimo = null; // arq: {nome, bytes, n, tamanhos}; ultimo: {blob, nome}
+
+// ---------- bibliotecas (carregam só quando precisa) ----------
+var pdfLibP = null, pdfJsP = null;
+function carregarScript(url) {
+  return new Promise(function (ok, no) {
+    var s = document.createElement('script'); s.src = url; s.onload = ok;
+    s.onerror = function () { no(new Error('Não consegui carregar ' + url)); }; document.head.appendChild(s);
+  });
+}
+function pdfLib() { if (!pdfLibP) pdfLibP = carregarScript('./lib/pdf-lib.min.js').then(function () { return window.PDFLib; }); return pdfLibP; }
+function pdfJs() {
+  if (!pdfJsP) pdfJsP = import('./lib/pdf.min.mjs').then(function (m) {
+    m.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', location.href).href; return m;
+  });
+  return pdfJsP;
+}
+async function abrirDoc(bytes) {
+  var lib = await pdfJs(), task = lib.getDocument({ data: new Uint8Array(bytes) });
+  var doc = await task.promise; doc._task = task; return doc;
+}
+
+// ---------- escolha do modo ----------
+function modo() { return document.querySelector('input[name=modo]:checked').value; }
+function atualizaModo() {
+  var t = modo() === 'texto';
+  el('optTexto').style.display = t ? '' : 'none'; el('optPagina').style.display = t ? 'none' : '';
+  el('opTexto').classList.toggle('on', t); el('opPagina').classList.toggle('on', !t);
+}
+document.querySelectorAll('input[name=modo]').forEach(function (r) { r.onchange = atualizaModo; });
+el('rapidoT').onclick = function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) el('tam').value = v; };
+el('rapidoP').onclick = function (e) { var v = e.target.dataset && e.target.dataset.v; if (v) el('fator').value = v; };
+
+// ---------- leitura do PDF e extração do texto ----------
+var drop = el('drop');
+['dragenter', 'dragover'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add('over'); }); });
+['dragleave', 'drop'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('over'); }); });
+drop.addEventListener('drop', function (ev) { abrir(ev.dataTransfer.files[0]); });
+el('file').onchange = function () { abrir(this.files[0]); this.value = ''; };
+
+async function abrir(f) {
+  if (!f) return;
+  el('erroArq').textContent = ''; el('avisoArq').textContent = ''; el('infoArq').textContent = '';
+  if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { el('erroArq').textContent = 'Este arquivo não é um PDF.'; return; }
+  arq = null; el('btnGerar').disabled = el('btnBaixar').disabled = true; el('texto').value = ''; el('prev').innerHTML = '';
+  try {
+    el('lendo').textContent = 'Lendo ' + f.name + '…';
+    var bytes = new Uint8Array(await f.arrayBuffer()), doc = await abrirDoc(bytes);
+    var r = await extrair(doc), tam = [];
+    for (var p = 1; p <= Math.min(doc.numPages, 1); p++) { var v = (await doc.getPage(p)).getViewport({ scale: 1 }); tam.push([v.width, v.height]); }
+    arq = { nome: f.name.replace(/\.pdf$/i, ''), bytes: bytes, n: doc.numPages, tam: tam[0] };
+    doc._task.destroy();
+    el('texto').value = r.texto;
+    el('infoArq').textContent = f.name + ' · ' + arq.n + ' página(s) · ' + fmt(arq.tam[0] / PT) + ' × ' + fmt(arq.tam[1] / PT) + ' cm' + (r.texto.length ? ' · ' + r.texto.length.toLocaleString('pt-BR') + ' caracteres de texto' : '');
+    var av = [];
+    if (r.texto.replace(/\s/g, '').length < 20) av.push('Este PDF não tem texto que eu consiga ler (parece escaneado ou é só imagem). Use o modo "Ampliar a página inteira".');
+    else if (r.colunas) av.push('Parece haver colunas ou tabela. No modo de texto as colunas podem se misturar: confira o texto abaixo ou use "Ampliar a página inteira".');
+    el('avisoArq').textContent = av.join('\n');
+    if (av.length && r.texto.replace(/\s/g, '').length < 20) { document.querySelector('input[name=modo][value=pagina]').checked = true; atualizaModo(); }
+    el('btnGerar').disabled = false;
+  } catch (e) {
+    console.error(e);
+    el('erroArq').textContent = e && e.name === 'PasswordException' ? 'PDF protegido com senha.' : 'Não consegui ler este PDF.';
+  }
+  el('lendo').textContent = '';
+}
+
+// Junta os pedaços de texto em linhas e as linhas em parágrafos.
+async function extrair(doc) {
+  var paras = [], cur = '', colLinhas = 0, totLinhas = 0;
+  var rePag = /^(p[áa]gina\s*)?\d+(\s*(de|\/)\s*\d+)?$/i, reLista = /^([•·\-–*]\s|\d+[.)]\s|[a-z][.)]\s)/i;
+  function fecha() { if (cur.trim()) paras.push(cur.trim()); cur = ''; }
+  for (var p = 1; p <= doc.numPages; p++) {
+    el('lendo').textContent = 'Lendo página ' + p + ' de ' + doc.numPages + '…';
+    var page = await doc.getPage(p), tc = await page.getTextContent(), vp = page.getViewport({ scale: 1 });
+    var its = tc.items.filter(function (i) { return typeof i.str === 'string' && i.transform; })
+      .map(function (i) { return { x: i.transform[4], y: i.transform[5], w: i.width, h: Math.abs(i.transform[3]) || i.height || 10, s: i.str }; });
+    its.sort(function (a, b) { return b.y - a.y || a.x - b.x; });
+    var grupos = [];
+    its.forEach(function (it) {
+      var g = grupos[grupos.length - 1];
+      if (g && Math.abs(g.y - it.y) <= Math.max(2, 0.4 * Math.max(g.h, it.h))) g.its.push(it); else grupos.push({ y: it.y, h: it.h, its: [it] });
+    });
+    var linhas = [];
+    grupos.forEach(function (g) {
+      g.its.sort(function (a, b) { return a.x - b.x; });
+      var t = '', fim = null, maxGap = 0;
+      g.its.forEach(function (it) {
+        if (fim !== null) {
+          var gap = it.x - fim; maxGap = Math.max(maxGap, gap);
+          if (gap > 0.18 * it.h && !/\s$/.test(t) && !/^\s/.test(it.s)) t += ' ';
+        }
+        t += it.s; fim = Math.max(fim === null ? -1e9 : fim, it.x + it.w);
+      });
+      t = t.replace(/\s+/g, ' ').trim();
+      if (!t || rePag.test(t)) return;
+      totLinhas++; if (maxGap > 0.25 * vp.width) colLinhas++;
+      linhas.push({ y: g.y, h: g.h, x0: g.its[0].x, x1: fim, t: t });
+    });
+    if (!linhas.length) continue;
+    var maxW = Math.max.apply(null, linhas.map(function (l) { return l.x1 - l.x0; })), minX = Math.min.apply(null, linhas.map(function (l) { return l.x0; }));
+    var gaps = []; for (var i = 0; i < linhas.length - 1; i++) gaps.push(linhas[i].y - linhas[i + 1].y);
+    var med = gaps.length ? gaps.slice().sort(function (a, b) { return a - b; })[Math.floor(gaps.length / 2)] : 0;
+    linhas.forEach(function (l, i) {
+      // começo de parágrafo novo antes desta linha?
+      if (cur && (reLista.test(l.t) || (l.x0 - minX > 1.5 * l.h && i > 0 && (linhas[i - 1].x1 - linhas[i - 1].x0) >= 0.8 * maxW))) fecha();
+      if (cur && /[A-Za-zÀ-ÿ]-$/.test(cur) && /^[a-zà-ÿ]/.test(l.t)) cur = cur.slice(0, -1) + l.t;
+      else cur += (cur ? ' ' : '') + l.t;
+      var prox = linhas[i + 1];
+      if (prox) {
+        var curto = (l.x1 - l.x0) < 0.8 * maxW, folga = med > 0 && (l.y - prox.y) > 1.45 * med;
+        if (curto || folga) fecha();
+      } else if (/[.!?:;»”"]$/.test(cur)) fecha(); // fim da página: só fecha se a frase terminou
+    });
+    page.cleanup();
+  }
+  fecha();
+  return { texto: paras.join('\n\n'), colunas: totLinhas > 5 && colLinhas / totLinhas > 0.25 };
+}
+
+// ---------- modo 1: letra maior, texto reorganizado ----------
+function tamanhoPapel(k) { return k === 'orig' ? arq.tam : PAPEL[k]; }
+async function gerarTexto() {
+  var L = await pdfLib(), out = await L.PDFDocument.create();
+  var tam = num(el('tam').value), lh = num(el('lh').value), m = num(el('margT').value) * PT;
+  if (!(tam >= 6)) throw new Error('Tamanho de letra inválido.');
+  var SF = L.StandardFonts, negr = el('negrito').checked, serif = el('fonte').value === 'serif';
+  var font = await out.embedFont(serif ? (negr ? SF.TimesRomanBold : SF.TimesRoman) : (negr ? SF.HelveticaBold : SF.Helvetica));
+  var W = tamanhoPapel(el('papelT').value)[0], H = tamanhoPapel(el('papelT').value)[1];
+  var larg = W - 2 * m; if (larg < tam * 3 || H - 2 * m < tam * 3) throw new Error('A margem está grande demais para esse papel.');
+  var set = {}; font.getCharacterSet().forEach(function (c) { set[c] = 1; });
+  var troca = { '’': "'", '‘': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...', ' ': ' ', '\t': ' ', 'ﬁ': 'fi', 'ﬂ': 'fl', '→': '->', '←': '<-', '✓': 'v' };
+  function limpa(s) {
+    var r = '';
+    for (var ch of s) { var cp = ch.codePointAt(0); r += set[cp] ? ch : (troca[ch] !== undefined ? troca[ch] : '?'); }
+    return r;
+  }
+  var paras = el('texto').value.split(/\n\s*\n/).map(function (s) { return limpa(s.replace(/\s+/g, ' ').trim()); }).filter(Boolean);
+  if (!paras.length) throw new Error('Não há texto para ampliar. Use o modo "Ampliar a página inteira".');
+  function larguraDe(s) { return font.widthOfTextAtSize(s, tam); }
+  function quebrar(par) {
+    var ws = par.split(' '), ls = [], c = '';
+    ws.forEach(function (w) {
+      var t = c ? c + ' ' + w : w;
+      if (larguraDe(t) <= larg) { c = t; return; }
+      if (c) ls.push(c); c = '';
+      while (larguraDe(w) > larg) { // palavra maior que a linha: quebra por letras
+        var k = w.length; while (k > 1 && larguraDe(w.slice(0, k)) > larg) k--;
+        ls.push(w.slice(0, k)); w = w.slice(k);
+      }
+      c = w;
+    });
+    if (c) ls.push(c); return ls;
+  }
+  var paginas = [[]], y = H - m - tam * 0.9, passo = tam * lh, entre = tam * 0.6, rodape = el('numerar').checked;
+  var limite = m;
+  paras.forEach(function (par, pi) {
+    var ls = quebrar(par);
+    ls.forEach(function (ln, li) {
+      var topo = (li === 0 && paginas[paginas.length - 1].length) ? entre : 0;
+      if (y - topo < limite) { paginas.push([]); y = H - m - tam * 0.9; topo = 0; }
+      y -= topo; paginas[paginas.length - 1].push({ t: ln, y: y }); y -= passo;
+    });
+  });
+  var pgs = paginas.map(function () { return out.addPage([W, H]); });
+  paginas.forEach(function (ls, i) {
+    ls.forEach(function (l) { pgs[i].drawText(l.t, { x: m, y: l.y, size: tam, font: font, color: L.rgb(0, 0, 0) }); });
+    if (rodape) {
+      var rt = (i + 1) + ' / ' + paginas.length, rs = Math.min(12, Math.max(9, tam * 0.6));
+      pgs[i].drawText(rt, { x: (W - font.widthOfTextAtSize(rt, rs)) / 2, y: Math.max(8, m * 0.4), size: rs, font: font, color: L.rgb(0.35, 0.35, 0.35) });
+    }
+  });
+  var avisos = [];
+  if (el('texto').value.indexOf('?') < 0 && paras.join(' ').indexOf('?') >= 0) avisos.push('Alguns símbolos que a fonte não tem foram trocados por "?".');
+  return { bytes: await out.save(), avisos: avisos };
+}
+
+// ---------- modo 2: ampliar a página inteira ----------
+// Renderiza a página em baixa resolução só para achar onde há conteúdo e onde há espaço em branco.
+async function analisarPagina(page) {
+  var v1 = page.getViewport({ scale: 1 }), sc = Math.min(2, 1100 / v1.width), vp = page.getViewport({ scale: sc });
+  var c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  var ctx = c.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  var d = ctx.getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height, lin = new Int32Array(h), col = new Int32Array(w);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var i = (y * w + x) * 4; if ((d[i] + d[i + 1] + d[i + 2]) / 3 < 235) { lin[y]++; col[x]++; }
+  }
+  var r0 = 0, r1 = h - 1, c0 = 0, c1 = w - 1;
+  while (r0 < h && lin[r0] < 2) r0++; while (r1 > r0 && lin[r1] < 2) r1--;
+  while (c0 < w && col[c0] < 2) c0++; while (c1 > c0 && col[c1] < 2) c1--;
+  return { sc: sc, w: w, h: h, lin: lin, r0: r0, r1: r1, c0: c0, c1: c1, vazia: r0 >= h || c0 >= w };
+}
+async function gerarPagina() {
+  var L = await pdfLib(), lib = await pdfJs();
+  var doc = await abrirDoc(arq.bytes), src = await L.PDFDocument.load(arq.bytes), out = await L.PDFDocument.create();
+  var f0 = num(el('fator').value) / 100, m = num(el('margP').value) * PT, cortar = el('cortarMarg').checked;
+  if (!(f0 >= 1)) throw new Error('A ampliação precisa ser de pelo menos 100%.');
+  var avisos = [], limitadas = [], cortesNoMeio = 0, totalSaida = 0;
+  for (var p = 0; p < doc.numPages; p++) {
+    el('lendo').textContent = 'Ampliando página ' + (p + 1) + ' de ' + doc.numPages + '…';
+    var page = await doc.getPage(p + 1), v1 = page.getViewport({ scale: 1 }), pw = v1.width, ph = v1.height;
+    var sp = src.getPage(p);
+    if (sp.getRotation().angle % 360 !== 0) throw new Error('A página ' + (p + 1) + ' está girada no arquivo, e esse caso ainda não é suportado neste modo.');
+    var an = await analisarPagina(page); page.cleanup();
+    if (an.vazia) { out.addPage(el('papelP').value === 'orig' ? [pw, ph] : PAPEL[el('papelP').value]); totalSaida++; continue; }
+    var pad = 6, bx0 = cortar ? Math.max(0, an.c0 / an.sc - pad) : 0, bx1 = cortar ? Math.min(pw, (an.c1 + 1) / an.sc + pad) : pw;
+    var top = cortar ? Math.max(0, an.r0 - Math.ceil(pad * an.sc)) : 0, bot = cortar ? Math.min(an.h - 1, an.r1 + Math.ceil(pad * an.sc)) : an.h - 1;
+    var P = el('papelP').value === 'orig' ? [pw, ph] : PAPEL[el('papelP').value], W = P[0], H = P[1];
+    var disp = W - 2 * m, dispH = H - 2 * m, bw = bx1 - bx0, f = f0;
+    if (bw * f > disp + 0.5) { f = disp / bw; limitadas.push((p + 1) + ' (máx. ' + Math.floor(f * 100) + '%)'); }
+    // cortes na vertical, de preferência numa faixa em branco entre linhas
+    var linhasPag = Math.floor(dispH / f * an.sc), r0 = top, partes = [];
+    while (r0 <= bot) {
+      var r1 = r0 + linhasPag;
+      if (r1 > bot) { partes.push([r0, bot + 1]); break; }
+      var corte = -1;
+      for (var r = r1; r >= r0 + Math.floor(linhasPag * 0.55); r--) if (an.lin[r] <= 0) { corte = r; break; }
+      if (corte < 0) { corte = r1; cortesNoMeio++; }
+      partes.push([r0, corte]); r0 = corte;
+      while (r0 <= bot && an.lin[r0] <= 0) r0++;
+    }
+    var cb = sp.getCropBox(), emb = await out.embedPage(sp, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height });
+    var xl = m + (disp - bw * f) / 2; // bloco centralizado na largura
+    partes.forEach(function (pt) {
+      var t0 = pt[0] / an.sc, t1 = pt[1] / an.sc, np = out.addPage([W, H]);
+      var yTopo = H - m, yBase = yTopo - (t1 - t0) * f;
+      np.pushOperators(L.pushGraphicsState(), L.rectangle(xl, yBase, bw * f, (t1 - t0) * f), L.clip(), L.endPath());
+      np.drawPage(emb, { x: xl - bx0 * f, y: yTopo - (ph - t0) * f, width: pw * f, height: ph * f });
+      np.pushOperators(L.popGraphicsState()); totalSaida++;
+    });
+  }
+  doc._task.destroy();
+  if (limitadas.length) avisos.push('Nas páginas ' + limitadas.join(', ') + ' a largura do conteúdo não comporta ' + Math.round(f0 * 100) + '%, então usei o máximo que cabe. Para ampliar mais, escolha papel A3 ou o modo "Letra maior, texto reorganizado".');
+  if (cortesNoMeio) avisos.push(cortesNoMeio + ' corte(s) caíram no meio de uma linha ou imagem, por não haver espaço em branco por perto.');
+  return { bytes: await out.save(), avisos: avisos };
+}
+
+// ---------- gerar, prévia e download ----------
+async function prever(bytes) {
+  var doc = await abrirDoc(bytes), box = el('prev'); box.innerHTML = '';
+  var max = Math.min(doc.numPages, 24);
+  for (var p = 1; p <= max; p++) {
+    var page = await doc.getPage(p), v1 = page.getViewport({ scale: 1 }), sc = 200 / v1.width * (window.devicePixelRatio || 1), vp = page.getViewport({ scale: sc });
+    var c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    c.style.width = '200px'; c.style.height = Math.round(200 * v1.height / v1.width) + 'px';
+    var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise; page.cleanup();
+    var d = document.createElement('div'); d.innerHTML = '<div class="pg"></div><div class="pgn">Página ' + p + '</div>';
+    d.firstChild.appendChild(c); box.appendChild(d);
+  }
+  if (doc.numPages > max) { var n = document.createElement('div'); n.className = 'small'; n.textContent = 'Mostrando as primeiras ' + max + ' páginas. O PDF baixado tem todas (' + doc.numPages + ').'; box.appendChild(n); }
+  var n2 = doc.numPages; doc._task.destroy(); return n2;
+}
+el('btnGerar').onclick = async function () {
+  if (!arq) return;
+  var b = this; b.disabled = true; el('btnBaixar').disabled = true; el('erro').textContent = ''; el('aviso').textContent = ''; el('resumo').textContent = 'Gerando…';
+  try {
+    var r = modo() === 'texto' ? await gerarTexto() : await gerarPagina();
+    el('lendo').textContent = '';
+    var n = await prever(r.bytes);
+    ultimo = { blob: new Blob([r.bytes], { type: 'application/pdf' }), nome: arq.nome + (modo() === 'texto' ? '-letra-grande.pdf' : '-ampliado.pdf') };
+    el('resumo').textContent = 'Pronto: ' + n + ' página(s) (o original tem ' + arq.n + ').';
+    el('aviso').textContent = r.avisos.join('\n'); el('btnBaixar').disabled = false;
+  } catch (e) {
+    console.error(e); el('lendo').textContent = ''; el('resumo').textContent = ''; el('erro').textContent = e && e.message ? e.message : 'Não consegui gerar o PDF.';
+  }
+  b.disabled = false;
+};
+el('btnBaixar').onclick = function () {
+  if (!ultimo) return;
+  var a = document.createElement('a'); a.href = URL.createObjectURL(ultimo.blob); a.download = ultimo.nome; document.body.appendChild(a); a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+};
+</script>
+</body>
+</html>
